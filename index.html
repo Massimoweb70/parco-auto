@@ -130,7 +130,8 @@ function renderNav(){
  $('#nav').querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;edit=null;render();scrollTo(0,0)});
  $('#upd').textContent='Ultimo aggiornamento '+fmtD(D.meta.ultimo_aggiornamento)+' · '+D.veicoli.length+' veicoli';
 }
-function costoTagliando(v){const t=v.tagliando||{};if(!t.costo_eur||!t.data)return 0;const n=days(t.data);return (n<=0&&n>-366)?Number(t.costo_eur)||0:0}
+function tagli(v){return ((v.tagliando||{}).storico||[]).slice().sort((a,b)=>(b.data||'').localeCompare(a.data||''))}
+function costoTagliando(v){return tagli(v).reduce((t,e)=>{if(!e.costo_eur||!e.data)return t;const n=days(e.data);return t+((n<=0&&n>-366)?Number(e.costo_eur)||0:0)},0)}
 function costoAnnuo(v){const a=v.assicurazione||{},b=v.bollo||{};return (a.premio_eur||a.premio_annuo_eur||0)+(b.importo_eur||0)+costoTagliando(v)}
 function fieldHTML(k,x){
  let v;
@@ -143,7 +144,15 @@ function fieldHTML(k,x){
  const wide=typeof x==='string'&&x.length>60;
  return '<div class="f'+(wide?' wide':'')+'"><div class="l">'+esc(LBL(k))+'</div><div class="v">'+v+'</div></div>';
 }
-function ensureTagliando(){(D.veicoli||[]).forEach(v=>{v.tagliando=Object.assign({data:null,km:null,costo_eur:null},v.tagliando||{})})}
+function ensureTagliando(){(D.veicoli||[]).forEach(v=>{const t=v.tagliando||{};if(Array.isArray(t.storico)){v.tagliando={storico:t.storico};return}
+ const st=[];if(t.data||t.km||t.costo_eur){const e={data:t.data||null,km:t.km??null,costo_eur:t.costo_eur??null};Object.keys(t).forEach(k=>{if(!['data','km','costo_eur'].includes(k)&&t[k]!=null)e[k]=t[k]});st.push(e)}
+ v.tagliando={storico:st}})}
+function tagliandoHTML(v){const L=tagli(v);
+ const row=(e,i)=>'<tr><td>'+(e.data?fmtD(e.data):'—')+'</td><td>'+(e.km!=null&&e.km!==''?Number(e.km).toLocaleString('it-IT'):'—')+'</td><td>'+(e.costo_eur!=null&&e.costo_eur!==''?eur(e.costo_eur):'—')+'</td><td>'+esc(e.officina||'')+(e.note?'<div class="sub">'+esc(e.note)+'</div>':'')+'</td><td style="text-align:right"><button class="btn" data-tdel="'+i+'" style="padding:0 6px;font-size:11px">🗑</button></td></tr>';
+ let h='<div class="sec"><h2>🛠️ Tagliandi<button class="btn pri" data-tnew>➕ Nuovo tagliando</button></h2>';
+ if(edit==='tnew')h+='<div class="fields"><div class="f"><div class="l">Data</div><input type="date" id="t_d" value="'+new Date().toISOString().slice(0,10)+'"></div><div class="f"><div class="l">Km</div><input id="t_k" inputmode="numeric" placeholder="es. 98500"></div><div class="f"><div class="l">Costo (€)</div><input id="t_c" inputmode="decimal" placeholder="es. 250"></div><div class="f"><div class="l">Officina</div><input id="t_o"></div><div class="f wide"><div class="l">Note</div><input id="t_n" placeholder="lavori eseguiti"></div></div><div style="display:flex;gap:8px;justify-content:flex-end;margin:10px 0"><button class="btn" data-cancel>Annulla</button><button class="btn pri" data-tsave>Aggiungi</button></div>';
+ h+=L.length?'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="text-align:left"><th>Data</th><th>Km</th><th>Costo</th><th>Officina / note</th><th></th></tr></thead><tbody>'+L.map(row).join('')+'</tbody></table></div>':'<p class="note">Nessun tagliando registrato.</p>';
+ return h+'</div>'}
 function render(){
  ensureTagliando();
  renderNav();
@@ -174,7 +183,7 @@ function render(){
    return '<div class="vb">'+F('Assicurazione',esc((a.compagnia||'—').split(' (')[0]))+F('Scade',fmt(a.periodo_al),a.periodo_al?stato(a.periodo_al,'pagamento'):'')+
    F('Bollo',b.pagato?'Pagato ✓':'Da pagare',b.scadenza_validita?'valido fino al '+fmtD(b.scadenza_validita):'')+F('Prossimo bollo entro',fmt(b.prossimo_pagamento_entro),b.prossimo_pagamento_entro?stato(b.prossimo_pagamento_entro,'pagamento'):'')+
    F('Ultima revisione',fmt(r.ultima))+F('Prossima revisione',rv.d?fmtD(rv.d)+(rv.st?' <span class="sub">(stimata)</span>':''):'<span class="null">da fornire</span>',rv.d?stato(rv.d,'intervento'):'')+
-   (()=>{const t=v.tagliando||{};return F('Ultimo tagliando',t.data?fmtD(t.data):'<span class="null">da fornire</span>',[t.km!=null&&t.km!==''?Number(t.km).toLocaleString('it-IT')+' km':null,t.costo_eur!=null&&t.costo_eur!==''?eur(t.costo_eur):null].filter(Boolean).join(' · '))})()+
+   (()=>{const t=tagli(v)[0]||{};return F('Ultimo tagliando',t.data?fmtD(t.data):'<span class="null">da fornire</span>',[t.km!=null&&t.km!==''?Number(t.km).toLocaleString('it-IT')+' km':null,t.costo_eur!=null&&t.costo_eur!==''?eur(t.costo_eur):null].filter(Boolean).join(' · '))})()+
    F('Costo annuo',eur(costoAnnuo(v)))+'</div>'})()+'</div>'}).join('')+'</div>';
   h+='<p class="note">Soglie di avviso: pagamenti 7 giorni, interventi (revisione, tagliandi, gomme) 30 giorni. Revisioni "stimate" calcolate dall\'ultima annotata sul libretto.</p>';
   $('#app').innerHTML=h;
@@ -187,6 +196,7 @@ function render(){
   [['Immatricolazione',l.prima_immatricolazione?l.prima_immatricolazione.slice(0,4):'—'],['Potenza',l.potenza_cv?l.potenza_cv+' CV':'—'],['Alimentazione',l.alimentazione||'—'],['Costo annuo',eur(costoAnnuo(v))]].map(([k,x])=>'<div>'+k+'<b>'+esc(x)+'</b></div>').join('')+'</div></div>';
  const ICO={libretto:'📄',assicurazione:'🛡️',bollo:'🧾',revisione:'🔧',tagliando:'🛠️'};
  h+=['assicurazione','bollo','revisione','tagliando','libretto'].map(sec=>{
+  if(sec==='tagliando')return tagliandoHTML(v);
   const o=v[sec]||{};
   if(edit===sec){
    return '<div class="sec"><h2>'+ICO[sec]+' '+LBL(sec)+'<span><button class="btn" data-cancel>Chiudi</button> <button class="btn pri" data-ok>Applica</button></span></h2><div class="fields">'+
@@ -202,6 +212,12 @@ function render(){
  document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{edit=b.dataset.edit;render()});
  const c=document.querySelector('[data-cancel]');if(c)c.onclick=()=>{edit=null;render()};
  const ok=document.querySelector('[data-ok]');if(ok)ok.onclick=()=>apply(v);
+ {const n=document.querySelector('[data-tnew]');if(n)n.onclick=()=>{edit='tnew';render()}}
+ {const sv=document.querySelector('[data-tsave]');if(sv)sv.onclick=()=>{const d=$('#t_d').value;if(!d){alert('Inserisci la data');return}
+  const num=(x,km)=>{x=x.trim();if(x==='')return null;if(km||x.includes(','))x=x.replace(/\./g,'');x=x.replace(',','.');return isNaN(+x)?null:+x};
+  const e={data:d,km:num($('#t_k').value,true),costo_eur:num($('#t_c').value)};const o=$('#t_o').value.trim(),nt=$('#t_n').value.trim();if(o)e.officina=o;if(nt)e.note=nt;
+  v.tagliando.storico.push(e);edit=null;markDirty();render()}}
+ document.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=()=>{const e=tagli(v)[+b.dataset.tdel];if(!window.confirm('Eliminare il tagliando del '+(e.data?fmtD(e.data):'?')+'?'))return;const st=v.tagliando.storico;st.splice(st.indexOf(e),1);markDirty();render()});
  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const k=b.dataset.del;if(!confirmDel(k))return;delete v[edit][k];markDirty();render()});
 }
 function conv(s,t){
