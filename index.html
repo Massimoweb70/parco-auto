@@ -142,7 +142,9 @@ function fieldHTML(k,x){
  const wide=typeof x==='string'&&x.length>60;
  return '<div class="f'+(wide?' wide':'')+'"><div class="l">'+esc(LBL(k))+'</div><div class="v">'+v+'</div></div>';
 }
+function ensureTagliando(){(D.veicoli||[]).forEach(v=>{v.tagliando=Object.assign({data:null,km:null,costo_eur:null},v.tagliando||{})})}
 function render(){
+ ensureTagliando();
  renderNav();
  if(tab==='scadenze'){
   const sc=scadenze();
@@ -171,6 +173,7 @@ function render(){
    return '<div class="vb">'+F('Assicurazione',esc((a.compagnia||'—').split(' (')[0]))+F('Scade',fmt(a.periodo_al),a.periodo_al?stato(a.periodo_al,'pagamento'):'')+
    F('Bollo',b.pagato?'Pagato ✓':'Da pagare',b.scadenza_validita?'valido fino al '+fmtD(b.scadenza_validita):'')+F('Prossimo bollo entro',fmt(b.prossimo_pagamento_entro),b.prossimo_pagamento_entro?stato(b.prossimo_pagamento_entro,'pagamento'):'')+
    F('Ultima revisione',fmt(r.ultima))+F('Prossima revisione',rv.d?fmtD(rv.d)+(rv.st?' <span class="sub">(stimata)</span>':''):'<span class="null">da fornire</span>',rv.d?stato(rv.d,'intervento'):'')+
+   (()=>{const t=v.tagliando||{};return F('Ultimo tagliando',t.data?fmtD(t.data):'<span class="null">da fornire</span>',[t.km!=null&&t.km!==''?Number(t.km).toLocaleString('it-IT')+' km':null,t.costo_eur!=null&&t.costo_eur!==''?eur(t.costo_eur):null].filter(Boolean).join(' · '))})()+
    F('Costo annuo',eur(costoAnnuo(v)))+'</div>'})()+'</div>'}).join('')+'</div>';
   h+='<p class="note">Soglie di avviso: pagamenti 7 giorni, interventi (revisione, tagliandi, gomme) 30 giorni. Revisioni "stimate" calcolate dall\'ultima annotata sul libretto.</p>';
   $('#app').innerHTML=h;
@@ -181,8 +184,8 @@ function render(){
  const v=D.veicoli.find(x=>x.id===tab),l=v.libretto||{},a=v.assicurazione||{};
  let h='<div class="hero" style="background:'+grad(v)+'"><div><div class="nm">'+esc(v.nome)+'</div>'+plate(v.targa)+'</div><div class="hstats">'+
   [['Immatricolazione',l.prima_immatricolazione?l.prima_immatricolazione.slice(0,4):'—'],['Potenza',l.potenza_cv?l.potenza_cv+' CV':'—'],['Alimentazione',l.alimentazione||'—'],['Costo annuo',eur(costoAnnuo(v))]].map(([k,x])=>'<div>'+k+'<b>'+esc(x)+'</b></div>').join('')+'</div></div>';
- const ICO={libretto:'📄',assicurazione:'🛡️',bollo:'🧾',revisione:'🔧'};
- h+=['assicurazione','bollo','revisione','libretto'].map(sec=>{
+ const ICO={libretto:'📄',assicurazione:'🛡️',bollo:'🧾',revisione:'🔧',tagliando:'🛠️'};
+ h+=['assicurazione','bollo','revisione','tagliando','libretto'].map(sec=>{
   const o=v[sec]||{};
   if(edit===sec){
    return '<div class="sec"><h2>'+ICO[sec]+' '+LBL(sec)+'<span><button class="btn" data-cancel>Chiudi</button> <button class="btn pri" data-ok>Applica</button></span></h2><div class="fields">'+
