@@ -104,9 +104,8 @@ function scadenze(){
   const a=v.assicurazione||{},b=v.bollo||{},r=v.revisione||{};
   if(a.periodo_al)out.push({v,cosa:'Rinnovo assicurazione ('+(a.compagnia||'')+')',data:a.periodo_al,tipo:'pagamento',cat:'assicurazione',nota:a.pagamento_automatico?'pagamento automatico':(a.premio_eur?'premio € '+a.premio_eur:'')});
   if(b.prossimo_pagamento_entro)out.push({v,cosa:'Bollo auto',data:b.prossimo_pagamento_entro,tipo:'pagamento',cat:'bollo',nota:b.importo_eur?'ultimo € '+b.importo_eur:''});
-  const pren=r.prenotazione&&(!r.prossima_scadenza||r.prenotazione<=r.prossima_scadenza)?r.prenotazione:null;
-  if(r.prenotazione)out.push({v,cosa:'Revisione prenotata',data:r.prenotazione,tipo:'intervento',cat:'revisione',nota:r.prossima_scadenza?'scadenza legale '+fmtD(r.prossima_scadenza):''});
-  if(r.prossima_scadenza)out.push({v,cosa:'Revisione (scadenza legale)',data:r.prossima_scadenza,tipo:'intervento',cat:'revisione',ok:!!pren,nota:pren?'prenotata per il '+fmtD(pren):'da prenotare'});
+  if(r.prenotazione)out.push({v,cosa:'Revisione (prenotata)',data:r.prenotazione,tipo:'intervento',cat:'revisione',nota:r.prossima_scadenza?'scadenza legale '+fmtD(r.prossima_scadenza):''});
+  else if(r.prossima_scadenza)out.push({v,cosa:'Revisione',data:r.prossima_scadenza,tipo:'intervento',cat:'revisione',nota:'scadenza legale · da prenotare'});
   else if(r.ultima&&r.periodicita_anni){const d=new Date(r.ultima);d.setFullYear(d.getFullYear()+r.periodicita_anni);const s=d.toISOString().slice(0,10);out.push({v,cosa:'Revisione (stimata da ultima nota)',data:s,tipo:'intervento',cat:'revisione',nota:'verificare data effettiva'})}
   else out.push({v,cosa:'Revisione',data:null,tipo:'intervento',cat:'revisione',nota:r.nota||'dato mancante'});
  });
@@ -186,11 +185,11 @@ function render(){
    const F=(l,x,sub)=>'<div class="f"><div class="l">'+l+'</div><div class="v">'+x+'</div>'+(sub?'<div class="sub">'+sub+'</div>':'')+'</div>';
    return '<div class="vb">'+F('Assicurazione',esc((a.compagnia||'—').split(' (')[0]))+F('Scade',fmt(a.periodo_al),a.periodo_al?stato(a.periodo_al,'pagamento'):'')+
    F('Bollo',b.pagato?'Pagato ✓':'Da pagare',b.scadenza_validita?'valido fino al '+fmtD(b.scadenza_validita):'')+F('Prossimo bollo entro',fmt(b.prossimo_pagamento_entro),b.prossimo_pagamento_entro?stato(b.prossimo_pagamento_entro,'pagamento'):'')+
-   F('Ultima revisione',fmt(r.ultima))+F('Revisione: scadenza legale',rv.d?fmtD(rv.d)+(rv.st?' <span class="sub">(stimata)</span>':''):'<span class="null">da fornire</span>',rv.d?stato(rv.d,'intervento',!!(r.prenotazione&&r.prenotazione<=rv.d)):'')+
-   F('Revisione prenotata',r.prenotazione?fmtD(r.prenotazione):'<span class="null">non prenotata</span>',r.prenotazione?stato(r.prenotazione,'intervento'):'')+
+   F('Ultima revisione',fmt(r.ultima))+(r.prenotazione?F('Revisione prenotata',fmtD(r.prenotazione),stato(r.prenotazione,'intervento')+(rv.d?' <span class="sub">scad. legale '+fmtD(rv.d)+'</span>':'')):
+    F('Prossima revisione',rv.d?fmtD(rv.d)+(rv.st?' <span class="sub">(stimata)</span>':''):'<span class="null">da fornire</span>',rv.d?stato(rv.d,'intervento')+' <span class="sub">'+(rv.st?'':'scad. legale · ')+'da prenotare</span>':''))+
    (()=>{const t=tagli(v)[0]||{};return F('Ultimo tagliando',t.data?fmtD(t.data):'<span class="null">da fornire</span>',[t.km!=null&&t.km!==''?Number(t.km).toLocaleString('it-IT')+' km':null,t.costo_eur!=null&&t.costo_eur!==''?eur(t.costo_eur):null].filter(Boolean).join(' · '))})()+
    F('Costo annuo',eur(costoAnnuo(v)))+'</div>'})()+'</div>'}).join('')+'</div>';
-  h+='<p class="note">Soglie di avviso: pagamenti 7 giorni, interventi (revisione, tagliandi, gomme) 30 giorni. Revisioni "stimate" calcolate dall\'ultima annotata sul libretto. Se la revisione è prenotata entro la scadenza legale, la scadenza non conta tra quelle da gestire.</p>';
+  h+='<p class="note">Soglie di avviso: pagamenti 7 giorni, interventi (revisione, tagliandi, gomme) 30 giorni. Revisioni "stimate" calcolate dall\'ultima annotata sul libretto. Se la revisione è prenotata compare la data della prenotazione, altrimenti la scadenza legale.</p>';
   $('#app').innerHTML=h;
   document.querySelectorAll('[data-fc]').forEach(b=>b.onclick=()=>{fCat=b.dataset.fc;render()});document.querySelectorAll('[data-fv]').forEach(b=>b.onclick=()=>{fVei=b.dataset.fv;render()});{const u=document.querySelector('[data-fu]');if(u)u.onclick=()=>{fUrg=!fUrg;render()}}
   document.querySelectorAll('[data-go]').forEach(c=>c.onclick=()=>{tab=c.dataset.go;render();scrollTo(0,0)});
