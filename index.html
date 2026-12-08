@@ -135,7 +135,11 @@ function renderNav(){
 }
 function tagli(v){return ((v.tagliando||{}).storico||[]).slice().sort((a,b)=>(b.data||'').localeCompare(a.data||''))}
 function costoTagliando(v){return tagli(v).reduce((t,e)=>{if(!e.costo_eur||!e.data)return t;const n=days(e.data);return t+((n<=0&&n>-366)?Number(e.costo_eur)||0:0)},0)}
-function costoAnnuo(v){const a=v.assicurazione||{},b=v.bollo||{};return (a.premio_eur||a.premio_annuo_eur||0)+(b.importo_eur||0)+costoTagliando(v)}
+const REV_COSTO_DEF=79.02; // tariffa ministeriale centri privati autorizzati (uguale per tutte le auto)
+function revCosto(){return Number((D.meta||{}).costo_revisione_eur)||REV_COSTO_DEF}
+function revCiclo(v){const im=toISO((v.libretto||{}).prima_immatricolazione);if(!isDate(im))return 2;const[y,m,d]=im.split('-').map(Number);return new Date(y+4,m-1,d)>today?4:2} // prima revisione a 4 anni dall'immatricolazione, poi ogni 2
+function costoRevisione(v){return revCosto()/revCiclo(v)}
+function costoAnnuo(v){const a=v.assicurazione||{},b=v.bollo||{};return (a.premio_eur||a.premio_annuo_eur||0)+(b.importo_eur||0)+costoRevisione(v)+costoTagliando(v)}
 function fieldHTML(k,x){
  let v;
  if(Array.isArray(x)&&x.length&&typeof x[0]==='object'){
@@ -168,7 +172,7 @@ function render(){
   let h='<div class="kpis">'+
    '<div class="kpi"><div class="l">Da gestire ora</div><div class="n" style="color:'+(urg?'var(--red)':'var(--grn)')+'">'+urg+'</div><div class="sub">scadute o entro soglia</div></div>'+
    '<div class="kpi"><div class="l">Prossima scadenza</div><div class="n">'+(next?days(next.data)+' gg':'—')+'</div><div class="sub">'+(next?esc(next.cosa.split(' (')[0])+' · '+esc(next.v.nome.split(' ')[0]):'')+'</div></div>'+
-   '<div class="kpi"><div class="l">Costo annuo fisso</div><div class="n">'+eur(tot).replace(/,\d\d$/,'')+'</div><div class="sub">assicurazioni + bolli + tagliandi (ultimi 12 mesi)</div></div>'+
+   '<div class="kpi"><div class="l">Costo annuo fisso</div><div class="n">'+eur(tot).replace(/,\d\d$/,'')+'</div><div class="sub">assicurazioni + bolli + revisioni + tagliandi (ultimi 12 mesi)</div></div>'+
    '<div class="kpi"><div class="l">Dati mancanti</div><div class="n" style="color:'+(miss?'var(--amb)':'var(--grn)')+'">'+miss+'</div><div class="sub">scadenze senza data</div></div></div>';
   const CATS=[['tutte','Tutte'],['assicurazione','🛡️ Assicurazione'],['bollo','🧾 Bollo'],['revisione','🔧 Revisione'],['promemoria','📌 Promemoria']];
   const scF=sc.filter(s=>(fCat==='tutte'||s.cat===fCat)&&(fVei==='tutti'||(s.v&&s.v.id===fVei))&&(!fUrg||!s.data||!s.ok&&days(s.data)<=(s.tipo==='intervento'?30:7)));
@@ -210,7 +214,8 @@ function render(){
      return '<div class="f'+(complex?' wide':'')+'"><div class="l">'+esc(LBL(k))+' <button class="btn" data-del="'+esc(k)+'" title="Elimina campo" style="padding:0 6px;font-size:11px;float:right">🗑 Elimina</button></div>'+(complex?'<textarea data-k="'+esc(k)+'" data-j>'+esc(val)+'</textarea>':(DATEKEY.test(k)||isDate(toISO(val))?'<input type="date" data-k="'+esc(k)+'" data-type="date" value="'+esc(isDate(toISO(val))?toISO(val):'')+'">':'<input data-k="'+esc(k)+'" data-type="'+(x===null?'null':typeof x)+'" value="'+esc(val)+'">'))+'</div>'
     }).join('')+'<div class="f"><div class="l">Nuovo campo</div><input id="nk" placeholder="nome"></div><div class="f"><div class="l">Valore</div><input id="nv" placeholder="valore"></div></div></div>';
   }
-  return '<div class="sec"><h2>'+ICO[sec]+' '+LBL(sec)+'<button class="btn" data-edit="'+sec+'">Modifica</button></h2><div class="fields">'+Object.entries(o).map(([k,x])=>fieldHTML(k,x)).join('')+'</div></div>';
+  const extra=sec==='revisione'?'<div class="f"><div class="l">Costo annuo (calcolato)</div><div class="v">'+eur(costoRevisione(v))+'</div><div class="sub">'+eur(revCosto())+' ogni '+revCiclo(v)+' anni · '+(revCiclo(v)===4?'prima revisione (quadriennale)':'biennale')+'</div></div>':'';
+  return '<div class="sec"><h2>'+ICO[sec]+' '+LBL(sec)+'<button class="btn" data-edit="'+sec+'">Modifica</button></h2><div class="fields">'+Object.entries(o).map(([k,x])=>fieldHTML(k,x)).join('')+extra+'</div></div>';
  }).join('');
  $('#app').innerHTML=h;
  document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{edit=b.dataset.edit;render()});
