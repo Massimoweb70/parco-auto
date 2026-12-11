@@ -108,6 +108,7 @@ function scadenze(){
   else if(r.prossima_scadenza)out.push({v,cosa:'Revisione',data:r.prossima_scadenza,tipo:'intervento',cat:'revisione',nota:'scadenza legale · da prenotare'});
   else if(r.ultima&&r.periodicita_anni){const d=new Date(r.ultima);d.setFullYear(d.getFullYear()+r.periodicita_anni);const s=d.toISOString().slice(0,10);out.push({v,cosa:'Revisione (stimata da ultima nota)',data:s,tipo:'intervento',cat:'revisione',nota:'verificare data effettiva'})}
   else out.push({v,cosa:'Revisione',data:null,tipo:'intervento',cat:'revisione',nota:r.nota||'dato mancante'});
+  tagliProgrammati(v).forEach(e=>out.push({v,cosa:'Tagliando programmato',data:toISO(e.data),tipo:'intervento',cat:'tagliando',nota:[e.officina,e.costo_eur!=null&&e.costo_eur!==''?'costo previsto '+eur(e.costo_eur):null,e.note].filter(Boolean).join(' · ')}));
  });
  (D.promemoria_speciali||[]).forEach(p=>out.push({v:D.veicoli.find(x=>x.id===p.veicolo)||{nome:p.veicolo,targa:''},cosa:p.testo,data:p.data,tipo:'promemoria',cat:'promemoria'}));
  return out.sort((x,y)=>(x.data||'9999').localeCompare(y.data||'9999'));
@@ -134,6 +135,9 @@ function renderNav(){
  $('#upd').textContent='Ultimo aggiornamento '+fmtD(D.meta.ultimo_aggiornamento)+' · '+D.veicoli.length+' veicoli';
 }
 function tagli(v){return ((v.tagliando||{}).storico||[]).slice().sort((a,b)=>(b.data||'').localeCompare(a.data||''))}
+function tagliFuturo(e){const n=days(e.data);return !isNaN(n)&&n>0} // data futura = tagliando programmato, da gestire come scadenza
+function tagliFatti(v){return tagli(v).filter(e=>!tagliFuturo(e))}
+function tagliProgrammati(v){return tagli(v).filter(tagliFuturo).sort((a,b)=>(a.data||'').localeCompare(b.data||''))}
 function costoTagliando(v){const Y=String(today.getFullYear());return tagli(v).reduce((t,e)=>{const d=toISO(e.data);if(!e.costo_eur||!isDate(d))return t;return t+(d.slice(0,4)===Y?Number(e.costo_eur)||0:0)},0)} // solo tagliandi dell'anno solare in corso
 const REV_COSTO_DEF=79.02; // tariffa ministeriale centri privati autorizzati (uguale per tutte le auto)
 function revCosto(){return Number((D.meta||{}).costo_revisione_eur)||REV_COSTO_DEF}
@@ -159,7 +163,7 @@ function ensureTagliando(){(D.veicoli||[]).forEach(v=>{if(v.revisione&&!('prenot
  const st=[];if(t.data||t.km||t.costo_eur){const e={data:t.data||null,km:t.km??null,costo_eur:t.costo_eur??null};Object.keys(t).forEach(k=>{if(!['data','km','costo_eur'].includes(k)&&t[k]!=null)e[k]=t[k]});st.push(e)}
  v.tagliando={storico:st}})}
 function tagliandoHTML(v){const L=tagli(v);
- const row=(e,i)=>'<tr><td>'+(e.data?fmtD(e.data):'—')+'</td><td>'+(e.km!=null&&e.km!==''?Number(e.km).toLocaleString('it-IT'):'—')+'</td><td>'+(e.costo_eur!=null&&e.costo_eur!==''?eur(e.costo_eur):'—')+'</td><td>'+esc(e.officina||'')+(e.note?'<div class="sub">'+esc(e.note)+'</div>':'')+'</td><td style="text-align:right"><button class="btn" data-tdel="'+i+'" style="padding:0 6px;font-size:11px">🗑</button></td></tr>';
+ const row=(e,i)=>'<tr><td>'+(e.data?fmtD(e.data):'—')+(tagliFuturo(e)?' <span class="pill p-amb" style="font-size:10px">programmato</span>':'')+'</td><td>'+(e.km!=null&&e.km!==''?Number(e.km).toLocaleString('it-IT'):'—')+'</td><td>'+(e.costo_eur!=null&&e.costo_eur!==''?eur(e.costo_eur):'—')+'</td><td>'+esc(e.officina||'')+(e.note?'<div class="sub">'+esc(e.note)+'</div>':'')+'</td><td style="text-align:right"><button class="btn" data-tdel="'+i+'" style="padding:0 6px;font-size:11px">🗑</button></td></tr>';
  let h='<div class="sec"><h2>🛠️ Tagliandi<button class="btn pri" data-tnew>➕ Nuovo tagliando</button></h2>';
  if(edit==='tnew')h+='<div class="fields"><div class="f"><div class="l">Data</div><input type="date" id="t_d" value="'+new Date().toISOString().slice(0,10)+'"></div><div class="f"><div class="l">Km</div><input id="t_k" inputmode="numeric" placeholder="es. 98500"></div><div class="f"><div class="l">Costo (€)</div><input id="t_c" inputmode="decimal" placeholder="es. 250"></div><div class="f"><div class="l">Officina</div><input id="t_o"></div><div class="f wide"><div class="l">Note</div><input id="t_n" placeholder="lavori eseguiti"></div></div><div style="display:flex;gap:8px;justify-content:flex-end;margin:10px 0"><button class="btn" data-cancel>Annulla</button><button class="btn pri" data-tsave>Aggiungi</button></div>';
  h+=L.length?'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="text-align:left"><th>Data</th><th>Km</th><th>Costo</th><th>Officina / note</th><th></th></tr></thead><tbody>'+L.map(row).join('')+'</tbody></table></div>':'<p class="note">Nessun tagliando registrato.</p>';
@@ -178,7 +182,7 @@ function render(){
    '<div class="kpi"><div class="l">Prossima scadenza</div><div class="n">'+(next?days(next.data)+' gg':'—')+'</div><div class="sub">'+(next?esc(next.cosa.split(' (')[0])+' · '+esc(next.v.nome.split(' ')[0]):'')+'</div></div>'+
    '<div class="kpi"><div class="l">Costo '+today.getFullYear()+'</div><div class="n">'+eur(tot).replace(/,\d\d$/,'')+'</div><div class="sub">anno '+today.getFullYear()+': assicurazioni + bolli + revisioni + tagliandi</div></div>'+
    '<div class="kpi"><div class="l">Dati mancanti</div><div class="n" style="color:'+(miss?'var(--amb)':'var(--grn)')+'">'+miss+'</div><div class="sub">scadenze senza data</div></div></div>';
-  const CATS=[['tutte','Tutte'],['assicurazione','🛡️ Assicurazione'],['bollo','🧾 Bollo'],['revisione','🔧 Revisione'],['promemoria','📌 Promemoria']];
+  const CATS=[['tutte','Tutte'],['assicurazione','🛡️ Assicurazione'],['bollo','🧾 Bollo'],['revisione','🔧 Revisione'],['tagliando','🛠️ Tagliandi'],['promemoria','📌 Promemoria']];
   const scF=sc.filter(s=>(fCat==='tutte'||s.cat===fCat)&&(fVei==='tutti'||(s.v&&s.v.id===fVei))&&(!fUrg||!s.data||!s.ok&&days(s.data)<=(s.tipo==='intervento'?30:7)));
   h+='<h3>Linea del tempo</h3><div class="flt">'+CATS.map(([k,n])=>'<button data-fc="'+k+'" class="'+(fCat===k?'on':'')+'">'+n+'</button>').join('')+'<span class="sep"></span>'+
    [['tutti','Tutti i veicoli']].concat(D.veicoli.map(v=>[v.id,v.nome.split(' ')[0]])).map(([k,n])=>'<button data-fv="'+esc(k)+'" class="'+(fVei===k?'on':'')+'">'+esc(n)+'</button>').join('')+
@@ -195,7 +199,8 @@ function render(){
    F('Bollo',b.pagato?'Pagato ✓':'Da pagare',b.scadenza_validita?'valido fino al '+fmtD(b.scadenza_validita):'')+F('Prossimo bollo entro',fmt(b.prossimo_pagamento_entro),b.prossimo_pagamento_entro?stato(b.prossimo_pagamento_entro,'pagamento'):'')+
    F('Ultima revisione',fmt(r.ultima))+(r.prenotazione?F('Revisione prenotata',fmtD(r.prenotazione),stato(r.prenotazione,'intervento')+(rv.d?' <span class="sub">scad. legale '+fmtD(rv.d)+'</span>':'')):
     F('Prossima revisione',rv.d?fmtD(rv.d)+(rv.st?' <span class="sub">(stimata)</span>':''):'<span class="null">da fornire</span>',rv.d?stato(rv.d,'intervento')+' <span class="sub">'+(rv.st?'':'scad. legale · ')+'da prenotare</span>':''))+
-   (()=>{const t=tagli(v)[0]||{};return F('Ultimo tagliando',t.data?fmtD(t.data):'<span class="null">da fornire</span>',[t.km!=null&&t.km!==''?Number(t.km).toLocaleString('it-IT')+' km':null,t.costo_eur!=null&&t.costo_eur!==''?eur(t.costo_eur):null].filter(Boolean).join(' · '))})()+
+   (()=>{const p=tagliProgrammati(v)[0];return p?F('Prossimo tagliando',fmtD(p.data),stato(toISO(p.data),'intervento')+(p.officina?' <span class="sub">'+esc(p.officina)+'</span>':'')):''})()+
+   (()=>{const t=tagliFatti(v)[0]||{};return F('Ultimo tagliando',t.data?fmtD(t.data):'<span class="null">da fornire</span>',[t.km!=null&&t.km!==''?Number(t.km).toLocaleString('it-IT')+' km':null,t.costo_eur!=null&&t.costo_eur!==''?eur(t.costo_eur):null].filter(Boolean).join(' · '))})()+
    F('Costo '+today.getFullYear(),eur(costoAnnuo(v)))+'</div>'})()+'</div>'}).join('')+'</div>';
   h+='<p class="note">Soglie di avviso: pagamenti 7 giorni, interventi (revisione, tagliandi, gomme) 30 giorni. Revisioni "stimate" calcolate dall\'ultima annotata sul libretto. Se la revisione è prenotata compare la data della prenotazione, altrimenti la scadenza legale.</p>';
   h+='<p class="note"><b>Costo '+today.getFullYear()+'</b> (anno solare, si azzera e ricalcola il 1° gennaio): <b>assicurazione</b> = premio della polizza registrata, si aggiorna quando si inserisce la nuova; <b>bollo</b> = importo registrato; <b>revisione</b> = costo intero ('+eur(revCosto())+', tariffa centri autorizzati) solo per i veicoli che la fanno quest\'anno — prima revisione a 4 anni dall\'immatricolazione, poi ogni 2; <b>tagliandi</b> = solo quelli eseguiti nell\'anno in corso.</p>';
